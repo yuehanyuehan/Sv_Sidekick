@@ -4,6 +4,19 @@ All notable changes to Swedish Sidekick.
 
 ## [Unreleased]
 
+### Example sentences from Lexin
+- When you add a word, Claude gets Lexin's senses for it (the learner dictionary from Isof), each with its example sentences, phrases included. If one of them uses the word with the same meaning as on the page, the card shows that dictionary sentence, with a capital letter and a full stop. Only when none fits does Claude write its own, as before.
+- Lexin's compound lists ("vabb|dagar") are left out; only full sentences are offered.
+
+### Footer wording
+- The footer says "N not synced yet" instead of "N not sent yet", to match the Sync to Google Doc button.
+
+### Word forms from a real dictionary
+- When you add a word, its forms (en/ett, singular and plural, verb tenses) now come from SALDO, Språkbanken's open Swedish dictionary, instead of being written by AI. The AI note no longer shows for those words. SALDO is credited in the README.
+- An inflected word finds its base form in the dictionary too (köpte → köpa, möss → mus).
+- Phrases are kept. Select a phrase like "gick bort" and it gets the phrase's own forms (går bort, gick bort, gått bort). When the dictionary finds a phrase with the selected word in the page sentence (gick in "hon gick i pension"), Claude is told, so the card explains the phrase.
+- Words the dictionary doesn't have (new slang, names), adjectives and adverbs work as before, with AI forms marked as unchecked. If the dictionary is slow or offline, the lookup goes ahead without it after 2.5 seconds.
+
 ### Smoother EN|SV flip
 - While open cards turn over, their height eases to the new side's height over the same 0.6s, so the folded and open cards above and below glide instead of jumping. A card with Forms open eases from its old height too.
 

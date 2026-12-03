@@ -49,6 +49,7 @@ There is no server. Swedish Sidekick only talks to:
 | Where | What is sent | When |
 |---|---|---|
 | Claude API (`api.anthropic.com`) | The word you look up and the sentence around it, with your API key | When you tap Learn, Translate or add a word |
+| Språkbanken dictionary API (`spraakbanken4.it.gu.se`) | The word or phrase you add (no key, no sentence) | When you add a word, to get its forms from SALDO and example sentences from Lexin |
 | Google Docs API | Your saved words | Only when you press Sync to Google Doc |
 
 Your saved words, settings and API key live in Chrome's local extension storage on your device. Nothing is sent to the developer. The extension can read pages you visit (it needs that to show the Learn chip on selected text), but it only uses the text you select and the sentence around it. Pronunciation uses your browser's built-in speech voices. Fonts and the animation player are bundled, so nothing else loads from the network.
@@ -94,4 +95,4 @@ Found a bug or something confusing? [Open an issue](https://github.com/yuehanyue
 
 ## License
 
-[MIT](LICENSE). Bundled third-party files keep their own licenses: Inter font ([SIL Open Font License](fonts/LICENSE-Inter.txt)) and lottie-web ([MIT](lib/LICENSE-lottie-web.md)).
+[MIT](LICENSE). Word forms come from [SALDO's morphology](https://spraakbanken.gu.se/en/resources/saldom) by Språkbanken Text, University of Gothenburg, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Example sentences come from [Lexin](https://sprakresurser.isof.se/lexin/) by the Institute for Language and Folklore (Isof), served by Språkbanken, also under CC BY 4.0. Bundled third-party files keep their own licenses: Inter font ([SIL Open Font License](fonts/LICENSE-Inter.txt)) and lottie-web ([MIT](lib/LICENSE-lottie-web.md)).

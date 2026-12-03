@@ -453,8 +453,12 @@
   chrome.storage.onChanged.addListener(function (changes, area) {
     if (area !== 'local') return;
     if (changes.words)    words    = changes.words.newValue || [];
-    if (changes.cache)    cache    = changes.cache.newValue || {};
-    if (changes.cardInfo) cardInfo = changes.cardInfo.newValue || {};
+    // While this panel's own lookup saves are still on their way, an event can
+    // carry an older copy (two lookups finishing close together). Keep what is
+    // in memory then, so a finished word doesn't look unlooked-up, flash back
+    // to its skeleton and get a second, paid lookup.
+    if (changes.cache)    cache    = fresher(changes.cache.newValue, cache);
+    if (changes.cardInfo) cardInfo = fresher(changes.cardInfo.newValue, cardInfo);
     if (changes.syncedWords) synced = changes.syncedWords.newValue || {};
     if (changes.level && normLevel(changes.level.newValue) !== level) {
       level = normLevel(changes.level.newValue); trShown = {}; applyLevel();
@@ -535,13 +539,27 @@
     }
   }
 
+  function cardSig(w) {
+    return JSON.stringify([w, cache[keyOf(w)] || null, cardInfo[w.id] || null, status[w.id] || null,
+      !!moreOpen[w.id], moreOpen[w.id] ? level : '', !!trShown[w.id], exStatus[w.id + '|' + level] || null,
+      isSent(w), !!noteEdit[w.id]]);
+  }
+  // Which side the card is showing right now: 'sv' when its turn is past
+  // halfway. Read from the old card before it is rebuilt, so only a card
+  // that was really mid-turn (the language just changed) turns again.
+  function shownSide(inner) {
+    if (!inner) return '';
+    var t = getComputedStyle(inner).transform;
+    if (!t || t === 'none') return 'en';
+    var a = parseFloat(t.replace(/^matrix(3d)?\(/, ''));
+    return a < 0 ? 'sv' : 'en';
+  }
+
   function updateCard(card, w) {
     // The EN/SV flip is CSS on <body>, so the language is left out of the
     // signature unless "More" (whose explanation depends on it) is open.
     // That way existing cards animate the flip instead of being rebuilt.
-    var sig = JSON.stringify([w, cache[keyOf(w)] || null, cardInfo[w.id] || null, status[w.id] || null,
-      !!moreOpen[w.id], moreOpen[w.id] ? level : '', !!trShown[w.id], exStatus[w.id + '|' + level] || null,
-      isSent(w), !!noteEdit[w.id]]);
+    var sig = cardSig(w);
     if (card.dataset.sig === sig) return;
     card.dataset.sig = sig;
     // A card that was showing the "Looking up…" skeleton glows once when it fills in.
@@ -557,6 +575,7 @@
     if (hasDef) card.removeAttribute('aria-busy'); else card.setAttribute('aria-busy', 'true');
     var oldInner = card.querySelector('.fc-in');
     var oldH = oldInner ? oldInner.offsetHeight : 0;
+    var shown = shownSide(oldInner);
     card.innerHTML = '';
     if (!hasDef) { card.appendChild(buildLoadingFace(w, card)); return; }
     if (unknown) { card.removeAttribute('aria-busy'); card.appendChild(buildUnknownFace(w, card)); return; }
@@ -569,8 +588,6 @@
     // explanation depends on it). Start the new one on the side the old one
     // showed, so it still turns over like the others.
     var side = level === 'intermediate' ? 'sv' : 'en';
-    var shown = card.dataset.side;
-    card.dataset.side = side;
     if (shown && shown !== side && !folded[String(w.id)] && !(reduceMotion && reduceMotion.matches)) {
       inner.style.transform = shown === 'sv' ? 'rotateY(180deg)' : 'rotateY(0deg)';
       if (oldH) inner.style.height = oldH + 'px';   // ease from the old height, like the others
@@ -762,7 +779,7 @@
           showEn.type = 'button';
           showEn.textContent = t.showEn;
           showEn.setAttribute('aria-label', 'Show the English translation of ' + w.text);
-          showEn.addEventListener('click', function () { trShown[w.id] = true; render(); });
+          showEn.addEventListener('click', function () { revealEnglish(w, card, face, showEn, def.translation); });
           face.appendChild(showEn);
         }
       }
@@ -779,6 +796,40 @@
       if (moreOpen[w.id]) face.appendChild(more);
     }
     return face;
+  }
+
+  // "Visa engelska" opens the English right where the button was, on the
+  // same card: no rebuild, so the card doesn't turn over. The line grows
+  // from the button's height and fades in; the card's height follows.
+  function revealEnglish(w, card, face, btn, text) {
+    trShown[w.id] = true;
+    var gl = textEl('p', 'gloss en-reveal', text);
+    gl.lang = 'en';
+    var inner = card.querySelector('.fc-in');
+    var from = face.offsetHeight, btnH = btn.offsetHeight;
+    var hadFocus = btn.matches(':focus-visible');
+    btn.replaceWith(gl);
+    if (hadFocus) { gl.tabIndex = -1; gl.focus({ preventScroll: true }); }
+    card.dataset.sig = cardSig(w);   // the card now matches its data: render() leaves it be
+    fitCard(card);
+    var to = face.offsetHeight, glH = gl.offsetHeight;
+    if (!gl.animate || (reduceMotion && reduceMotion.matches)) return;
+    var opts = { duration: 420, easing: FOLD_EASE };
+    holdAnchor();
+    var anims = [
+      gl.animate([{ height: btnH + 'px', overflow: 'hidden' }, { height: glH + 'px', overflow: 'hidden' }], opts),
+      gl.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 360, delay: 60, easing: 'ease-out', fill: 'backwards' })
+    ];
+    if (from !== to) {
+      face.style.overflow = 'hidden';
+      anims.push(face.animate([{ height: from + 'px' }, { height: to + 'px' }], opts));
+      if (inner) anims.push(inner.animate([{ height: from + 'px' }, { height: to + 'px' }], opts));
+    }
+    var left = anims.length;
+    anims.forEach(function (a) {
+      a.onfinish = a.oncancel = function () { if (--left) return; face.style.overflow = ''; releaseAnchor(); };
+    });
   }
 
   function makeSvRows(w, def, info) {
@@ -1130,17 +1181,21 @@
     if (!def || !def.forms) return null;
     var f = def.forms;
     function v(x) { return typeof x === 'string' && x.trim() ? x.trim() : ''; }
-    if (def.pos === 'verb') {
+    // Dictionary forms (SALDO) carry their own kind, so a phrase such as
+    // "gå bort" shows verb forms too.
+    var kind = f.kind === 'verb' || f.kind === 'noun' ? f.kind : def.pos;
+    var verified = f.source === 'saldo';
+    if (kind === 'verb') {
       var verb = {
-        kind: 'verb', verified: false,
+        kind: 'verb', verified: verified,
         infinitive: v(f.infinitive), present: v(f.present), past: v(f.past),
         supine: v(f.supine), imperative: v(f.imperative)
       };
       return verb.infinitive || verb.present || verb.past || verb.supine ? verb : null;
     }
-    if (def.pos === 'noun') {
+    if (kind === 'noun') {
       var noun = {
-        kind: 'noun', verified: false,
+        kind: 'noun', verified: verified,
         gender: f.gender === 'en' || f.gender === 'ett' ? f.gender : '',
         singular: v(f.singular), singularDefinite: v(f.singular_definite),
         plural: v(f.plural), pluralDefinite: v(f.plural_definite)
@@ -1299,7 +1354,9 @@
   function exampleCandidates(w, def) {
     var out = [w.text, def.baseForm];
     var f = def.forms || {};
-    Object.keys(f).forEach(function (k) { if (typeof f[k] === 'string') out.push(f[k]); });
+    // "gender" holds "en"/"ett", not a spelling of the word (nor do "kind"
+    // and "source", set on dictionary forms): it would mark the article ("Hon kände en stor besvikelse").
+    Object.keys(f).forEach(function (k) { if (k !== 'gender' && k !== 'kind' && k !== 'source' && typeof f[k] === 'string') out.push(f[k]); });
     var seen = {};
     return out.map(function (x) { return String(x || '').replace(/^(att|har|en|ett)\s+/i, '').trim(); })
       .filter(function (x) { var k = x.toLowerCase(); if (!x || x.indexOf(' ') !== -1 || seen[k]) return false; seen[k] = 1; return true; })
@@ -1507,6 +1564,20 @@
   // A card needs a lookup when its word has no cached result, or when it has
   // a sentence that has not been looked up yet. Errors are not retried
   // automatically, so a failing request cannot loop.
+  // Lookup results (cache, cardInfo) are saved through saveLookups, which
+  // counts saves still in flight; fresher() reads that count.
+  var lookupSaves = 0;
+  function saveLookups(extra) {
+    lookupSaves++;
+    chrome.storage.local.set(Object.assign({ cache: cache, cardInfo: cardInfo }, extra || {}), function () {
+      lookupSaves = Math.max(0, lookupSaves - 1);
+    });
+  }
+  function fresher(stored, mine) {
+    stored = stored || {};
+    return lookupSaves ? Object.assign({}, stored, mine) : stored;
+  }
+
   function ensureData(w) {
     var st = status[w.id];
     if (st) return;
@@ -1539,7 +1610,7 @@
     });
     cache[keyOf(w)] = def;
     if (!cardInfo[w.id]) cardInfo[w.id] = { unit: 'word', phrase: null, explain: {} };
-    chrome.storage.local.set({ cache: cache, cardInfo: cardInfo });
+    saveLookups();
     return true;
   }
 
@@ -1566,7 +1637,7 @@
         var add = { explain: {} };
         add.explain[lvl] = res.explain;
         cardInfo[w.id] = mergeInfo(cardInfo[w.id], add);
-        chrome.storage.local.set({ cardInfo: cardInfo });
+        saveLookups();
       });
     });
   }
@@ -1599,7 +1670,7 @@
       }
       cache[keyOf(w)] = res.def;
       cardInfo[w.id] = mergeInfo(cardInfo[w.id], card);
-      chrome.storage.local.set({ cache: cache, cardInfo: cardInfo });
+      saveLookups();
     });
     });
   }
@@ -1614,9 +1685,9 @@
       var dup = list.filter(function (x) { return x.id !== w.id && x.text.toLowerCase() === phrase.toLowerCase(); })[0];
       if (dup) {
         delete cardInfo[w.id];
-        chrome.storage.local.set({
+        saveLookups({
           words: list.filter(function (x) { return x.id !== w.id; }),
-          cache: cache, cardInfo: cardInfo, ssFocus: { id: dup.id, at: Date.now() }
+          ssFocus: { id: dup.id, at: Date.now() }
         });
         return;
       }
@@ -1624,7 +1695,7 @@
         return x.id === w.id ? Object.assign({}, x, { text: phrase, selected: x.selected || x.text }) : x;
       });
       cardInfo[w.id] = mergeInfo(cardInfo[w.id], card);
-      chrome.storage.local.set({ words: list, cache: cache, cardInfo: cardInfo });
+      saveLookups({ words: list });
     });
   }
 
@@ -1782,7 +1853,7 @@
       var count = '<strong>' + n + (n === 1 ? ' word' : ' words') + '</strong>';
       sum.innerHTML = waiting ? count + ' \u00b7 ' + waiting + ' not ready yet'
         : fresh === n ? count
-        : fresh ? count + ' \u00b7 ' + fresh + ' not sent yet'
+        : fresh ? count + ' \u00b7 ' + fresh + ' not synced yet'
         : count + ' \u00b7 all in your Google Doc';
     }
     document.getElementById('btnExport').disabled = n === 0;

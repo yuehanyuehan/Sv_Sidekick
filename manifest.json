@@ -20,6 +20,7 @@
   "host_permissions": [
     "<all_urls>",
     "https://api.anthropic.com/*",
+    "https://spraakbanken4.it.gu.se/*",
     "https://docs.googleapis.com/*",
     "https://www.googleapis.com/*"
   ],
