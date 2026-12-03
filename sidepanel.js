@@ -44,13 +44,24 @@
     menuRemoveKey.classList.remove('confirm');
     menuRemoveKey.textContent = 'Remove API key';
   }
+  var menuClearWords = document.getElementById('menuClearWords');
+  var clearSep = document.getElementById('clearSep');
+  var clearTimer = null;
+  function resetClear() {
+    clearTimeout(clearTimer);
+    menuClearWords.classList.remove('confirm');
+    menuClearWords.textContent = 'Delete all words';
+  }
   // byKey: opened from the keyboard (click with detail 0), so focus moves into the menu.
   // A mouse open leaves focus alone, so no focus ring flashes on the first item.
   function setMenu(open, byKey) {
     menu.hidden = !open;
     btnMenu.setAttribute('aria-expanded', open ? 'true' : 'false');
     resetRemove();
+    resetClear();
     if (open) {
+      // Nothing to delete with an empty list.
+      menuClearWords.hidden = clearSep.hidden = !words.length;
       // With no key saved there is nothing to remove, and "change" is "add".
       chrome.storage.local.get({ claudeApiKey: '' }, function (d) {
         var has = !!(d.claudeApiKey && d.claudeApiKey.trim());
@@ -77,6 +88,18 @@
     setMenu(false);
     var byKey = e.detail === 0;
     chrome.storage.local.set({ claudeApiKey: '' }, function () { restartOnboarding(false, byKey); });
+  });
+  // Deleting every word asks once more in place, like removing the key.
+  menuClearWords.addEventListener('click', function () {
+    if (!menuClearWords.classList.contains('confirm')) {
+      menuClearWords.classList.add('confirm');
+      menuClearWords.textContent = 'Click again to delete ' + (words.length === 1 ? '1 word' : 'all ' + words.length);
+      clearTimeout(clearTimer);
+      clearTimer = setTimeout(resetClear, 4000);
+      return;
+    }
+    setMenu(false);
+    clearAllWords();
   });
   btnMenu.addEventListener('click', function (e) { e.stopPropagation(); setMenu(menu.hidden, e.detail === 0); });
   menu.addEventListener('click', function (e) { e.stopPropagation(); });
@@ -1358,8 +1381,12 @@
     // and "source", set on dictionary forms): it would mark the article ("Hon kände en stor besvikelse").
     Object.keys(f).forEach(function (k) { if (k !== 'gender' && k !== 'kind' && k !== 'source' && typeof f[k] === 'string') out.push(f[k]); });
     var seen = {};
-    return out.map(function (x) { return String(x || '').replace(/^(att|har|en|ett)\s+/i, '').trim(); })
-      .filter(function (x) { var k = x.toLowerCase(); if (!x || x.indexOf(' ') !== -1 || seen[k]) return false; seen[k] = 1; return true; })
+    // A saved phrase ("tvivel om", "ge upp") is marked as a whole, so its
+    // spellings keep their spaces. A single word's two-word forms ("har köpt")
+    // are left out, apart from the part after the helper word.
+    var phrase = /\s/.test(String(w.text || '').replace(/^(att|en|ett)\s+/i, '').trim());
+    return out.map(function (x) { return String(x || '').replace(/^(att|har|en|ett)\s+/i, '').trim().replace(/\s+/g, ' '); })
+      .filter(function (x) { var k = x.toLowerCase(); if (!x || (!phrase && x.indexOf(' ') !== -1) || seen[k]) return false; seen[k] = 1; return true; })
       .sort(function (a, b) { return b.length - a.length; });
   }
 
@@ -1368,11 +1395,18 @@
   function markExampleWord(text, candidates) {
     var e = esc(text);
     var B = '(?<![\\p{L}\\p{N}])', A = '(?![\\p{L}\\p{N}])';
-    var parts = candidates.map(function (c) { return escRe(esc(c)); });
+    // Spaces in a phrase match any run of spaces in the sentence.
+    function re(c) { return escRe(esc(c)).replace(/ /g, '\\s+'); }
+    var parts = candidates.map(re);
     var m = parts.length ? new RegExp(B + '(' + parts.join('|') + ')' + A, 'iu').exec(e) : null;
     if (!m) {
-      var stem = candidates.reduce(function (s, c) { return !s || c.length < s.length ? c : s; }, '').replace(/[aeiouyåäö]+$/i, '');
-      if (stem.length >= 3) m = new RegExp(B + '(' + escRe(esc(stem)) + '\\p{L}*)', 'iu').exec(e);
+      var stem = candidates.reduce(function (s, c) { return !s || c.length < s.length ? c : s; }, '');
+      // A phrase bends its first word ("ge upp" → "gav upp"): the rest must match as is.
+      var sp = stem.indexOf(' ');
+      var rest = sp === -1 ? '' : stem.slice(sp + 1);
+      stem = (sp === -1 ? stem : stem.slice(0, sp)).replace(/[aeiouyåäö]+$/i, '');
+      if (stem && rest) m = new RegExp(B + '(' + escRe(esc(stem)) + '\\p{L}*\\s+' + re(rest) + ')' + A, 'iu').exec(e);
+      else if (stem.length >= 3) m = new RegExp(B + '(' + escRe(esc(stem)) + '\\p{L}*)', 'iu').exec(e);
     }
     if (!m) return e;
     return e.slice(0, m.index) + '<strong>' + m[0] + '</strong>' + e.slice(m.index + m[0].length);
@@ -1546,10 +1580,59 @@
     toastTimer = setTimeout(hideUndo, 6000);
   }
   function hideUndo() { toast.hidden = true; lastRemoved = null; clearTimeout(toastTimer); }
+
+  // ── Delete all words (⋯ menu) ─────────────────────────────────────
+  // The cards fade out one after another from the top, then the list is
+  // emptied: the words, their sentence results and which ones were folded.
+  // Word lookups (cache), the key, settings and the Google Doc stay.
+  // Undo in the toast brings the whole list back.
+  function clearAllWords() {
+    var cards = document.querySelectorAll('#scrollArea .word-card');
+    var still = reduceMotion && reduceMotion.matches;
+    var step = cards.length > 1 ? Math.min(40, 240 / (cards.length - 1)) : 0;
+    var shown = 0;
+    cards.forEach(function (c) {
+      var r = c.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > window.innerHeight) return;   // off screen: no wait
+      c.style.animationDelay = (still ? 0 : shown++ * step) + 'ms';
+      c.classList.add('dismissing');
+    });
+    var eol = document.querySelector('#scrollArea .eol');
+    if (eol) { eol.style.transition = 'opacity 0.3s ease'; eol.style.opacity = '0'; }
+    var wait = still ? 0 : 300 + Math.max(0, shown - 1) * step;
+    setTimeout(function () {
+      chrome.storage.local.get({ words: [], cardInfo: {}, foldedIds: [] }, function (data) {
+        var list = data.words || [];
+        if (!list.length) { if (eol) eol.style.opacity = ''; render(); return; }
+        folded = {};
+        chrome.storage.local.set({ words: [], cardInfo: {}, foldedIds: [] }, function () {
+          lastRemoved = { all: list, info: data.cardInfo || {}, foldedIds: data.foldedIds || [] };
+          toastText.textContent = 'Deleted ' + (list.length === 1 ? '1 word' : 'all ' + list.length + ' words');
+          toast.style.bottom = '16px';
+          toast.hidden = false;
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(hideUndo, 6000);
+        });
+      });
+    }, wait);
+  }
+
   document.getElementById('toastUndo').addEventListener('click', function () {
     var r = lastRemoved;
     hideUndo();
     if (!r) return;
+    if (r.all) {
+      chrome.storage.local.get({ words: [] }, function (data) {
+        // Words added since the delete stay on top.
+        var now = data.words || [];
+        var ids = {};
+        now.forEach(function (x) { ids[x.id] = true; });
+        var list = now.concat(r.all.filter(function (x) { return !ids[x.id]; }));
+        r.foldedIds.forEach(function (id) { folded[id] = true; });
+        chrome.storage.local.set({ words: list, cardInfo: Object.assign({}, r.info, cardInfo), foldedIds: Object.keys(folded) });
+      });
+      return;
+    }
     chrome.storage.local.get({ words: [], cardInfo: {} }, function (data) {
       var list = data.words || [];
       if (list.some(function (x) { return x.id === r.word.id; })) return;
