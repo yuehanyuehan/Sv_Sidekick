@@ -87,7 +87,7 @@ Removing the extension deletes its local data. Words already synced stay in your
 
 ## Contributing
 
-This is a personal project and isn't taking pull requests. You're welcome to fork it and change your own copy under the MIT license.
+Found a bug or something confusing? [Open an issue](../../issues/new/choose) and describe what happened. This is a personal project and isn't taking pull requests. You're welcome to fork it and change your own copy under the MIT license.
 
 - Never commit an API key, `.env` file or `.pem` key to your fork. The extension has no key in its source; users supply their own.
 - If you set up your own Google client for sync, that client ID goes only in your own copy of `manifest.json`.

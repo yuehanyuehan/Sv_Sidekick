@@ -1,0 +1,24 @@
+name: Report a problem
+description: Something in Swedish Sidekick doesn't work as expected.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? A screenshot helps.
+    validations:
+      required: true
+  - type: input
+    id: page
+    attributes:
+      label: Which page were you on?
+      description: The website or a link, if you can share it.
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Chrome 131 on macOS
+  - type: markdown
+    attributes:
+      value: "Please never paste your Claude API key or Google client ID here."
