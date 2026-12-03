@@ -1,0 +1,21 @@
+/* Swedish Sidekick — injected styles (Aurora Mesh).
+   These sit on other people's pages, so colours are fixed, not theme tokens,
+   and everything is reset with all:initial / !important. */
+
+/* Inter for the peek card and the Look up chip, from the extension (see
+   web_accessible_resources). The card itself is styled inside its shadow root
+   (content.js, PEEK_CSS); fonts have to be declared here, on the page. */
+@font-face { font-family: 'Sidekick Inter'; font-weight: 400; font-display: swap; src: url('chrome-extension://__MSG_@@extension_id__/fonts/inter-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Sidekick Inter'; font-weight: 500; font-display: swap; src: url('chrome-extension://__MSG_@@extension_id__/fonts/inter-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Sidekick Inter'; font-weight: 600; font-display: swap; src: url('chrome-extension://__MSG_@@extension_id__/fonts/inter-latin-600-normal.woff2') format('woff2'); }
+
+/* Words in the panel: a soft teal marker, like a real highlighter. Text colour never changes. */
+mark.ss-hl {
+  background: linear-gradient(rgba(45,212,191,0.38), rgba(45,212,191,0.38)) no-repeat 0 60% / 100% 80% !important;
+  color: inherit !important;
+  border-radius: 2px;
+  padding: 0 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  cursor: default;
+}

@@ -1,0 +1,20 @@
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Local backups and working files
+_backup_before_claude_swap/
+*.zip
+.DS_Store
+
+# Dependencies and build output (if you add a build step later)
+node_modules/
+dist/
+
+# Packed extensions and editor files
+*.crx
+.vscode/
+.idea/
+Thumbs.db
