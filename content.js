@@ -279,9 +279,7 @@
       else if (me.error !== 'RELOAD') btns.appendChild(btn('Try again', 'secondary', null, function () { translate(me); }));
       if (btns.childNodes.length) card.appendChild(btns);
     }
-    clearShadow();
-    shadow.appendChild(card);
-    place(card, me.rect);
+    showCard(card, me.rect);
   }
 
   // ── Card ──
@@ -439,9 +437,17 @@
     }
     if (btns.childNodes.length) card.appendChild(btns);
 
+    showCard(card, me.rect);
+  }
+
+  // Puts a peek or translation card on the page. A card that replaces one
+  // already showing (loading → result, Add → Added) doesn't play the entry
+  // animation again, which would blink it out and back in.
+  function showCard(card, rect) {
+    if (shadow.querySelector('.card')) card.classList.add('still');
     clearShadow();
     shadow.appendChild(card);
-    place(card, me.rect);
+    place(card, rect);
   }
 
   function line(label, value) {
@@ -721,6 +727,7 @@
     '.card::before{content:"";position:absolute;top:-6px;left:var(--arrow-x,28px);width:10px;height:10px;background:var(--bg);border-left:1px solid var(--stroke);border-top:1px solid var(--stroke);transform:rotate(45deg)}',
     '.card.above::before{top:auto;bottom:-6px;transform:rotate(225deg)}',
     '@keyframes in{from{opacity:0;transform:translateY(-4px) scale(.97)}to{opacity:1;transform:none}}',
+    '.card.still{animation:none}',
     '.hd{display:flex;align-items:center;gap:6px;min-height:28px}',
     '.tr .hd{align-items:flex-start}',
     '.tg{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;flex:1}',
